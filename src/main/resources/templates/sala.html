@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <title>Sala de Jogo</title>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: 'Press Start 2P', monospace;
+            background: #0d0d0d;
+            color: #e0e0e0;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 2rem;
+            padding: 2rem;
+        }
+        .nome { font-size: 0.65rem; color: #888; }
+        .nome span { color: #f0c040; }
+        #status {
+            font-size: 0.6rem;
+            color: #aaa;
+            text-align: center;
+            line-height: 2;
+            min-height: 2rem;
+        }
+        .escolhas { display: flex; gap: 1.5rem; flex-wrap: wrap; justify-content: center; }
+        .btn-jogada {
+            background: #1a1a1a;
+            border: 3px solid #333;
+            color: #e0e0e0;
+            font-family: inherit;
+            font-size: 0.6rem;
+            padding: 20px;
+            cursor: pointer;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 12px;
+            transition: border-color 0.2s, transform 0.1s;
+            width: 110px;
+        }
+        .btn-jogada:hover  { border-color: #f0c040; transform: scale(1.05); }
+        .btn-jogada:active { transform: scale(0.97); }
+        .btn-jogada.selecionado { border-color: #4caf50; }
+        .btn-jogada .icon { font-size: 2.5rem; }
+        #resultado {
+            font-size: 0.75rem;
+            text-align: center;
+            line-height: 2.5;
+            color: #f0c040;
+            min-height: 3rem;
+            white-space: pre-line;
+        }
+        .btn-sair {
+            background: transparent;
+            border: 2px solid #555;
+            color: #555;
+            font-family: inherit;
+            font-size: 0.5rem;
+            padding: 10px 20px;
+            cursor: pointer;
+        }
+        .btn-sair:hover { border-color: #e53935; color: #e53935; }
+    </style>
+</head>
+<body>
+<p class="nome">Jogador: <span th:text="${nome}"></span></p>
+<div id="status">Faça sua jogada!</div>
+<div class="escolhas">
+    <button class="btn-jogada" onclick="jogar('PEDRA', this)">
+        <span class="icon">✊</span>PEDRA
+    </button>
+    <button class="btn-jogada" onclick="jogar('PAPEL', this)">
+        <span class="icon">✋</span>PAPEL
+    </button>
+    <button class="btn-jogada" onclick="jogar('TESOURA', this)">
+        <span class="icon">✌️</span>TESOURA
+    </button>
+</div>
+<div id="resultado"></div>
+<form action="/sair" method="post">
+    <button type="submit" class="btn-sair">SAIR DA SALA</button>
+</form>
+
+<script>
+    let aguardando = false;
+    let intervalo = null;
+
+    function jogar(jogada, btn) {
+        if (aguardando) return;
+        aguardando = true;
+
+        document.querySelectorAll('.btn-jogada').forEach(b => b.classList.remove('selecionado'));
+        btn.classList.add('selecionado');
+        document.getElementById('status').textContent = 'Jogada enviada! Aguardando adversário...';
+
+        fetch('/jogar', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: 'jogada=' + jogada
+        }).then(r => r.text()).then(resposta => {
+            if (resposta === 'sessao-expirada') {
+                window.location.href = '/';
+                return;
+            }
+            iniciarPolling();
+        });
+    }
+
+    function iniciarPolling() {
+        if (intervalo) clearInterval(intervalo);
+
+        intervalo = setInterval(() => {
+            fetch('/resultado')
+                .then(r => r.ok ? r.text() : '')
+                .then(res => {
+                    const texto = res.trim(); // ← remove \n e espaços
+                    console.log('Polling:', JSON.stringify(texto)); // mostra caracteres ocultos
+                    if (texto && (texto.includes('VENCEDOR') || texto.includes('EMPATE'))) {
+                        clearInterval(intervalo);
+                        intervalo = null;
+                        window.location.href = '/fim?resultado=' + encodeURIComponent(texto);
+                    }
+                })
+                .catch(() => {});
+        }, 500);
+    }
+</script>
+</body>
+</html>
